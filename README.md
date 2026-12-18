@@ -3,6 +3,21 @@
 Aplikasi Universal Remote Control Android (Kotlin, Jetpack Compose, Material 3, tema terang & gelap) dengan dukungan
 remote Android TV via WiFi/LAN dan IR blaster, plus haptic feedback di setiap tombol.
 
+## Tampilan
+
+<p>
+  <img src="docs/screenshots/home.png" width="220" alt="Beranda tema terang" />
+  <img src="docs/screenshots/home-dark.png" width="220" alt="Beranda tema gelap" />
+  <img src="docs/screenshots/fan.png" width="220" alt="Remote kipas dengan animasi bilah berputar" />
+  <img src="docs/screenshots/ac.png" width="220" alt="Remote AC dengan animasi aliran udara" />
+</p>
+<p>
+  <img src="docs/screenshots/ac-dark.png" width="220" alt="Remote AC tema gelap" />
+  <img src="docs/screenshots/tv.png" width="220" alt="Remote TV" />
+  <img src="docs/screenshots/settings.png" width="220" alt="Pengaturan tema dan pembaruan" />
+  <img src="docs/screenshots/update.png" width="220" alt="Dialog pembaruan tersedia" />
+</p>
+
 ## Fitur
 
 ### Smart TV (WiFi)
