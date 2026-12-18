@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -80,13 +81,17 @@ fun RemoteButton(
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "press")
     val alpha = if (enabled) 1f else 0.35f
+    // Solid coloured keys (power, accents) darken on press and skip the hairline border.
+    val solid = containerColor.alpha > 0.5f && containerColor != RemotkuColors.Surface
+    val pressedColor = if (solid) lerp(containerColor, Color.Black, 0.18f) else RemotkuColors.SurfaceStrong
+    val borderColor = if (solid) Color.Transparent else RemotkuColors.Outline.copy(alpha = alpha)
 
     Box(
         modifier = modifier
             .scale(scale)
             .clip(shape)
-            .background(if (pressed) RemotkuColors.SurfaceStrong else containerColor.copy(alpha = containerColor.alpha * alpha))
-            .border(1.dp, RemotkuColors.Outline.copy(alpha = alpha), shape)
+            .background(if (pressed) pressedColor else containerColor.copy(alpha = containerColor.alpha * alpha))
+            .border(1.dp, borderColor, shape)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -183,6 +188,8 @@ fun DPad(
     modifier: Modifier = Modifier,
     size: Dp = 250.dp,
     enabled: (DPadDirection) -> Boolean = { true },
+    centerContainer: Color = RemotkuColors.PrimarySoft,
+    centerContent: Color = RemotkuColors.Primary,
 ) {
     val keySize = size * 0.30f
     Box(
@@ -214,8 +221,8 @@ fun DPad(
             contentDescription = "OK",
             modifier = Modifier.align(Alignment.Center).size(size * 0.40f),
             shape = CircleShape,
-            containerColor = RemotkuColors.PrimarySoft,
-            contentColor = RemotkuColors.Primary,
+            containerColor = centerContainer,
+            contentColor = centerContent,
             haptic = HapticType.Heavy,
             enabled = enabled(DPadDirection.CENTER),
         ) { Text("OK", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }

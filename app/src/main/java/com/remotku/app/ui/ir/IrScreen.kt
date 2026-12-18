@@ -1,5 +1,7 @@
 package com.remotku.app.ui.ir
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -58,20 +60,30 @@ import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.remotku.app.core.haptics.HapticType
 import com.remotku.app.data.ir.ac.AcFan
+import com.remotku.app.data.ir.ac.AcState
 import com.remotku.app.domain.ir.IrCategory
 import com.remotku.app.domain.ir.IrCodeSet
 import com.remotku.app.domain.ir.IrKey
@@ -100,6 +112,15 @@ private val KEY_ICONS: Map<IrKey, ImageVector> = mapOf(
     IrKey.EDGE to Icons.Outlined.BorderOuter,
 )
 
+/** Keys that carry the category colour rather than the neutral surface. */
+private val CATEGORY_KEYS = setOf(
+    IrKey.FAN_SPEED, IrKey.SPEED_UP, IrKey.SPEED_DOWN, IrKey.SWING, IrKey.TURBO, IrKey.MODE,
+    IrKey.TEMP_UP, IrKey.TEMP_DOWN, IrKey.COOL, IrKey.DRY, IrKey.HEAT, IrKey.AUTO,
+    IrKey.START, IrKey.DOCK, IrKey.SPOT, IrKey.EDGE, IrKey.LIGHT, IrKey.TIMER, IrKey.SLEEP,
+)
+
+private val HeroShape = RoundedCornerShape(26.dp)
+
 @Composable
 fun IrRemoteScreen(active: ActiveRemote, hasIrEmitter: Boolean, onIntent: (IrIntent) -> Unit) {
     val set = active.codeSet
@@ -107,35 +128,136 @@ fun IrRemoteScreen(active: ActiveRemote, hasIrEmitter: Boolean, onIntent: (IrInt
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
+    val category = active.remote.category
+    // Per-key remotes cannot report state, so the animations follow the keys pressed on this screen.
+    var fan by remember(active.remote.id) { mutableStateOf(FanVisualState()) }
+    var capturedAc by remember(active.remote.id) { mutableStateOf(AcState()) }
+    val press: (IrIntent) -> Unit = { intent ->
+        if (intent is IrIntent.Press) {
+            if (category == IrCategory.FAN) fan = fan.after(intent.key)
+            if (category == IrCategory.AC) capturedAc = capturedAc.after(intent.key)
+        }
+        onIntent(intent)
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!hasIrEmitter) NoticeCard("HP ini tidak memiliki IR blaster, sinyal tidak dapat dipancarkan.", RemotkuColors.Power)
-        StatusLine(set, active.lastSignal)
+        when {
+            set.isStatefulAc -> AcHero(active.acState, estimated = false, set, active.lastSignal)
+            category == IrCategory.AC -> AcHero(capturedAc, estimated = true, set, active.lastSignal)
+            category == IrCategory.FAN -> FanHero(fan, set, active.lastSignal)
+            else -> CategoryHero(active, set)
+        }
         when {
             set.isStatefulAc -> AcRemote(active, onIntent)
-            active.remote.category in MEDIA_CATEGORIES -> MediaRemote(set, onIntent)
-            else -> ApplianceRemote(set, active.remote.category, onIntent)
+            category in MEDIA_CATEGORIES -> MediaRemote(set, category, press)
+            else -> ApplianceRemote(set, category, press)
         }
         Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
-private fun StatusLine(set: IrCodeSet, lastSignal: String?) {
+private fun StatusPill(set: IrCodeSet, lastSignal: String?, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(RemotkuColors.Surface)
-            .border(1.dp, RemotkuColors.Outline, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (lastSignal != null) RemotkuColors.Online else RemotkuColors.Outline))
-        Spacer(Modifier.width(10.dp))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (lastSignal != null) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.5f)))
+        Spacer(Modifier.width(8.dp))
         Text(
             lastSignal?.let { "Terkirim: $it" } ?: "Model ${set.model}",
-            style = MaterialTheme.typography.bodySmall, color = RemotkuColors.TextMuted, maxLines = 1,
+            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun CategoryHero(active: ActiveRemote, set: IrCodeSet) {
+    val category = active.remote.category
+    Column(Modifier.fillMaxWidth().clip(HeroShape).background(category.heroBrush).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(58.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(category.icon, null, tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(category.label, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(active.remote.brand, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        StatusPill(set, active.lastSignal)
+    }
+}
+
+@Composable
+private fun FanHero(fan: FanVisualState, set: IrCodeSet, lastSignal: String?) {
+    val colors = IrCategory.FAN.colors
+    Column(
+        Modifier.fillMaxWidth().clip(HeroShape).background(IrCategory.FAN.heroBrush).padding(vertical = 20.dp, horizontal = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        FanVisual(fan.speed, hubColor = colors.heroEnd, modifier = Modifier.size(width = 168.dp, height = 204.dp))
+        Spacer(Modifier.height(14.dp))
+        Text(FanVisualState.speedLabel(fan.speed), style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(FanVisualState.MAX_SPEED) { i ->
+                Box(
+                    Modifier.size(width = 28.dp, height = 6.dp).clip(CircleShape)
+                        .background(if (i < fan.speed) Color.White else Color.White.copy(alpha = 0.28f)),
+                )
+            }
+        }
+        Text(
+            "Status mengikuti tombol yang ditekan",
+            style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+        )
+        StatusPill(set, lastSignal)
+    }
+}
+
+@Composable
+private fun AcHero(ac: AcState, estimated: Boolean, set: IrCodeSet, lastSignal: String?) {
+    val (startTarget, endTarget) = if (ac.power) ac.mode.colors.heroStart to ac.mode.colors.heroEnd else AC_OFF_GRADIENT[0] to AC_OFF_GRADIENT[1]
+    val start by animateColorAsState(startTarget, tween(500), label = "acHeroStart")
+    val end by animateColorAsState(endTarget, tween(500), label = "acHeroEnd")
+    Column(
+        Modifier.fillMaxWidth().clip(HeroShape).background(Brush.linearGradient(listOf(start, end))).padding(vertical = 20.dp, horizontal = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AcUnitVisual(ac, Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.Top) {
+            Text(
+                if (ac.power) "${ac.temperature}°" else "OFF",
+                fontSize = 72.sp, lineHeight = 76.sp, fontWeight = FontWeight.Light,
+                color = Color.White.copy(alpha = if (ac.power) 1f else 0.7f),
+            )
+            if (ac.power) Text("C", fontSize = 26.sp, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 12.dp))
+        }
+        Row(
+            Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (ac.power) ac.mode.icon else Icons.Filled.PowerSettingsNew, null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                if (ac.power) "${ac.mode.label} · Kipas ${ac.fan.label} · Swing ${if (ac.swing) "On" else "Off"}" else "AC mati",
+                style = MaterialTheme.typography.labelLarge, color = Color.White,
+            )
+        }
+        if (estimated) {
+            Text(
+                "Status perkiraan dari tombol yang ditekan",
+                style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        StatusPill(set, lastSignal)
     }
 }
 
@@ -148,7 +270,7 @@ private fun KeyButton(
     haptic: HapticType = HapticType.Click,
     color: Color = RemotkuColors.Surface,
     tint: Color = RemotkuColors.Text,
-    size: androidx.compose.ui.unit.Dp = 60.dp,
+    size: Dp = 60.dp,
 ) {
     if (icon != null) {
         IconRemoteButton(
@@ -171,9 +293,23 @@ private val MEDIA_LAYOUT_KEYS: Set<IrKey> = setOf(
 ) + IrKey.DIGITS
 private val MEDIA_TRANSPORT = listOf(IrKey.REWIND, IrKey.PLAY, IrKey.PAUSE, IrKey.PLAY_PAUSE, IrKey.STOP, IrKey.FAST_FORWARD, IrKey.PREV, IrKey.NEXT)
 
+/** Solid red power key with white glyph; [on] variant (green) for explicit On / Start keys. */
+@Composable
+private fun PowerKey(set: IrCodeSet, key: IrKey, onIntent: (IrIntent) -> Unit, size: Dp = 60.dp, on: Boolean = false) {
+    KeyButton(
+        set, key, onIntent, haptic = HapticType.Heavy, size = size,
+        color = if (on) RemotkuColors.OnSolid else RemotkuColors.PowerSolid, tint = Color.White,
+    )
+}
+
+@Composable
+private fun CategoryKey(set: IrCodeSet, key: IrKey, category: IrCategory, onIntent: (IrIntent) -> Unit, size: Dp = 60.dp) {
+    KeyButton(set, key, onIntent, size = size, color = category.accentContainer, tint = category.accent)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MediaRemote(set: IrCodeSet, onIntent: (IrIntent) -> Unit) {
+private fun MediaRemote(set: IrCodeSet, category: IrCategory, onIntent: (IrIntent) -> Unit) {
     val has: (IrKey) -> Boolean = { it in set.codes }
     val press: (IrKey) -> Unit = { onIntent(IrIntent.Press(it)) }
     fun dirKey(dir: DPadDirection) = when (dir) {
@@ -186,12 +322,15 @@ private fun MediaRemote(set: IrCodeSet, onIntent: (IrIntent) -> Unit) {
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            KeyButton(set, IrKey.POWER, onIntent, haptic = HapticType.Heavy, color = RemotkuColors.Power.copy(alpha = 0.10f), tint = RemotkuColors.Power)
+            PowerKey(set, IrKey.POWER, onIntent)
             KeyButton(set, IrKey.INPUT, onIntent)
             KeyButton(set, IrKey.MUTE, onIntent)
             KeyButton(set, IrKey.INFO, onIntent)
         }
-        DPad(onPress = { press(dirKey(it)) }, size = 230.dp, enabled = { has(dirKey(it)) })
+        DPad(
+            onPress = { press(dirKey(it)) }, size = 230.dp, enabled = { has(dirKey(it)) },
+            centerContainer = category.accentContainer, centerContent = category.accent,
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             KeyButton(set, IrKey.BACK, onIntent)
             KeyButton(set, IrKey.HOME, onIntent)
@@ -203,6 +342,7 @@ private fun MediaRemote(set: IrCodeSet, onIntent: (IrIntent) -> Unit) {
             RemoteButton(
                 onClick = { press(IrKey.EPG) }, contentDescription = "EPG",
                 modifier = Modifier.size(width = 84.dp, height = 48.dp), enabled = has(IrKey.EPG),
+                containerColor = category.accentContainer, contentColor = category.accent,
             ) { Text("EPG", fontWeight = FontWeight.SemiBold) }
             IrRocker("CH", Icons.Filled.KeyboardArrowUp, Icons.Filled.KeyboardArrowDown, has(IrKey.CH_UP), { press(IrKey.CH_UP) }, { press(IrKey.CH_DOWN) })
         }
@@ -212,7 +352,7 @@ private fun MediaRemote(set: IrCodeSet, onIntent: (IrIntent) -> Unit) {
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { transport.forEach { KeyButton(set, it, onIntent, size = 54.dp) } }
+            ) { transport.forEach { CategoryKey(set, it, category, onIntent, size = 54.dp) } }
         }
         if (IrKey.DIGITS.any(has)) {
             FlowRow(
@@ -230,7 +370,7 @@ private fun MediaRemote(set: IrCodeSet, onIntent: (IrIntent) -> Unit) {
             }
         }
         val extras = set.codes.keys.filter { it !in MEDIA_LAYOUT_KEYS && it !in MEDIA_TRANSPORT }.sortedBy { it.ordinal }
-        if (extras.isNotEmpty()) KeyGrid(set, extras, onIntent)
+        if (extras.isNotEmpty()) KeyGrid(set, extras, category, onIntent)
     }
 }
 
@@ -239,17 +379,12 @@ private fun MediaRemote(set: IrCodeSet, onIntent: (IrIntent) -> Unit) {
 private fun ApplianceRemote(set: IrCodeSet, category: IrCategory, onIntent: (IrIntent) -> Unit) {
     val powerKeys = listOf(IrKey.POWER, IrKey.START, IrKey.POWER_ON, IrKey.POWER_OFF).filter { it in set.codes }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Column(Modifier.fillMaxWidth().card().padding(vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CategoryBadge(category, size = 56.dp)
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                powerKeys.forEach { key ->
-                    KeyButton(
-                        set, key, onIntent, haptic = HapticType.Heavy, size = 76.dp,
-                        color = if (key == IrKey.POWER_ON || key == IrKey.START) RemotkuColors.Online.copy(alpha = 0.10f) else RemotkuColors.Power.copy(alpha = 0.10f),
-                        tint = if (key == IrKey.POWER_ON || key == IrKey.START) RemotkuColors.Online else RemotkuColors.Power,
-                    )
-                }
+        if (powerKeys.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().card().padding(vertical = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+            ) {
+                powerKeys.forEach { key -> PowerKey(set, key, onIntent, size = 76.dp, on = key == IrKey.POWER_ON || key == IrKey.START) }
             }
         }
         val hasDirections = listOf(IrKey.UP, IrKey.DOWN, IrKey.LEFT, IrKey.RIGHT).any { it in set.codes }
@@ -265,24 +400,29 @@ private fun ApplianceRemote(set: IrCodeSet, category: IrCategory, onIntent: (IrI
                     }.let { onIntent(IrIntent.Press(it)) }
                 },
                 size = 210.dp,
+                centerContainer = category.accentContainer, centerContent = category.accent,
             )
         }
         val rest = set.codes.keys.filter { it !in powerKeys && !(category == IrCategory.ROBOT && it in setOf(IrKey.UP, IrKey.DOWN, IrKey.LEFT, IrKey.RIGHT)) }
             .sortedBy { it.ordinal }
-        if (rest.isNotEmpty()) KeyGrid(set, rest, onIntent)
+        if (rest.isNotEmpty()) KeyGrid(set, rest, category, onIntent)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun KeyGrid(set: IrCodeSet, keys: List<IrKey>, onIntent: (IrIntent) -> Unit) {
+private fun KeyGrid(set: IrCodeSet, keys: List<IrKey>, category: IrCategory, onIntent: (IrIntent) -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth(),
         maxItemsInEachRow = 4,
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        keys.forEach { key -> Box(Modifier.width(76.dp), contentAlignment = Alignment.Center) { KeyButton(set, key, onIntent) } }
+        keys.forEach { key ->
+            Box(Modifier.width(76.dp), contentAlignment = Alignment.Center) {
+                if (key in CATEGORY_KEYS) CategoryKey(set, key, category, onIntent) else KeyButton(set, key, onIntent)
+            }
+        }
         repeat((4 - keys.size % 4) % 4) { Box(Modifier.width(76.dp)) }
     }
 }
@@ -305,50 +445,53 @@ private fun IrRocker(label: String, up: ImageVector, down: ImageVector, enabled:
 private fun AcRemote(active: ActiveRemote, onIntent: (IrIntent) -> Unit) {
     val ac = active.acState
     val encoder = active.acEncoder ?: return
+    val accent = IrCategory.AC.accent
+    val accentContainer = IrCategory.AC.accentContainer
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Column(
-            Modifier.fillMaxWidth().card(RoundedCornerShape(24.dp)).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                if (ac.power) "${ac.temperature}°C" else "OFF",
-                fontSize = 64.sp,
-                fontWeight = FontWeight.Light,
-                color = if (ac.power) RemotkuColors.Text else RemotkuColors.TextMuted,
-            )
-            Text(
-                "${ac.mode.label} · Kipas ${ac.fan.label} · Swing ${if (ac.swing) "On" else "Off"}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconRemoteButton(Icons.Filled.Remove, "Suhu turun", { onIntent(IrIntent.AcChangeTemp(-1)) }, size = 64.dp, repeatOnHold = true)
+            IconRemoteButton(
+                Icons.Filled.Remove, "Suhu turun", { onIntent(IrIntent.AcChangeTemp(-1)) }, size = 64.dp, repeatOnHold = true,
+                containerColor = accentContainer, contentColor = accent,
+            )
             IconRemoteButton(
                 Icons.Filled.PowerSettingsNew, if (ac.power) "Matikan" else "Nyalakan", { onIntent(IrIntent.AcTogglePower) },
                 size = 84.dp, haptic = HapticType.Heavy,
-                containerColor = if (ac.power) RemotkuColors.Online.copy(alpha = 0.12f) else RemotkuColors.Power.copy(alpha = 0.10f),
-                contentColor = if (ac.power) RemotkuColors.Online else RemotkuColors.Power,
+                containerColor = RemotkuColors.PowerSolid, contentColor = Color.White,
             )
-            IconRemoteButton(Icons.Filled.Add, "Suhu naik", { onIntent(IrIntent.AcChangeTemp(1)) }, size = 64.dp, repeatOnHold = true)
+            IconRemoteButton(
+                Icons.Filled.Add, "Suhu naik", { onIntent(IrIntent.AcChangeTemp(1)) }, size = 64.dp, repeatOnHold = true,
+                containerColor = accentContainer, contentColor = accent,
+            )
         }
         Text("Mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
             encoder.supportedModes.forEach { mode ->
-                FilterChip(selected = ac.mode == mode, onClick = { onIntent(IrIntent.AcSetMode(mode)) }, label = { Text(mode.label) })
+                val chip = lerp(mode.colors.heroStart, mode.colors.heroEnd, 0.3f)
+                FilterChip(
+                    selected = ac.mode == mode, onClick = { onIntent(IrIntent.AcSetMode(mode)) },
+                    label = { Text(mode.label) },
+                    leadingIcon = { Icon(mode.icon, null, Modifier.size(18.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        iconColor = if (RemotkuColors.IsDark) mode.colors.air else mode.colors.accent,
+                        selectedContainerColor = chip, selectedLabelColor = Color.White, selectedLeadingIconColor = Color.White,
+                    ),
+                )
             }
         }
         Text("Kecepatan kipas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
             AcFan.entries.forEach { fan ->
-                FilterChip(selected = ac.fan == fan, onClick = { onIntent(IrIntent.AcSetFan(fan)) }, label = { Text(fan.label) })
+                FilterChip(
+                    selected = ac.fan == fan, onClick = { onIntent(IrIntent.AcSetFan(fan)) }, label = { Text(fan.label) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = accentContainer, selectedLabelColor = accent),
+                )
             }
         }
         IconRemoteButton(
             Icons.Filled.SwapVert, "Swing", { onIntent(IrIntent.AcToggleSwing) },
             size = 56.dp, showLabel = true,
-            containerColor = if (ac.swing) RemotkuColors.PrimarySoft else RemotkuColors.Surface,
-            contentColor = if (ac.swing) RemotkuColors.Primary else RemotkuColors.Text,
+            containerColor = if (ac.swing) accentContainer else RemotkuColors.Surface,
+            contentColor = if (ac.swing) accent else RemotkuColors.Text,
         )
         Text(
             "Rentang suhu ${encoder.minTemp}–${encoder.maxTemp}°C. Setiap tombol mengirim seluruh status AC.",

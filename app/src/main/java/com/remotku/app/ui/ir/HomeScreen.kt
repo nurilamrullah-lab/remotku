@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +63,7 @@ import com.remotku.app.ui.theme.RemotkuColors
 
 private val CardShape = RoundedCornerShape(20.dp)
 
+@Composable
 fun Modifier.card(shape: androidx.compose.ui.graphics.Shape = CardShape): Modifier =
     clip(shape).background(RemotkuColors.Surface).border(1.dp, RemotkuColors.Outline, shape)
 
@@ -92,19 +94,21 @@ fun HomeScreen(
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth().card().clickable { onIntent(IrIntent.OpenAdd(tab = 1)) }.padding(16.dp),
+                    Modifier.fillMaxWidth().clip(CardShape)
+                        .background(Brush.linearGradient(listOf(RemotkuColors.Accent, Color(0xFF7C3AED))))
+                        .clickable { onIntent(IrIntent.OpenAdd(tab = 1)) }.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(RemotkuColors.PrimarySoft),
+                        Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Outlined.Wifi, null, tint = RemotkuColors.Primary) }
+                    ) { Icon(Icons.Outlined.Wifi, null, tint = Color.White) }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Smart TV (WiFi)", style = MaterialTheme.typography.titleMedium)
-                        Text(smartTvStatus, style = MaterialTheme.typography.bodySmall, color = RemotkuColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Smart TV (WiFi)", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        Text(smartTvStatus, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = RemotkuColors.TextMuted)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White)
                 }
             }
             item {
@@ -117,14 +121,23 @@ fun HomeScreen(
                 item { EmptyRemotes { onIntent(IrIntent.OpenAdd()) } }
             }
             items(saved, key = { it.id }) { remote ->
+                val accent = remote.category.accent
                 Row(
-                    Modifier.fillMaxWidth().card().clickable { onIntent(IrIntent.OpenRemote(remote.id)) }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                    Modifier.fillMaxWidth().clip(CardShape)
+                        .background(RemotkuColors.Surface)
+                        .background(Brush.horizontalGradient(listOf(remote.category.accentContainer, Color.Transparent)))
+                        .border(1.dp, accent.copy(alpha = 0.30f), CardShape)
+                        .clickable { onIntent(IrIntent.OpenRemote(remote.id)) }.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CategoryBadge(remote.category)
+                    CategoryBadge(remote.category, size = 48.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(remote.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            remote.category.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent, maxLines = 1,
+                        )
                         Text(
                             (if (remote.customName != null) "${remote.defaultTitle} · " else "") + "IR · Kode ${remote.codeIndex} dari ${remote.codeCount}",
                             style = MaterialTheme.typography.bodySmall, color = RemotkuColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -143,7 +156,7 @@ fun HomeScreen(
             onClick = { onIntent(IrIntent.OpenAdd()) },
             icon = { Icon(Icons.Filled.Add, null) },
             text = { Text("Tambah remote") },
-            containerColor = RemotkuColors.Primary,
+            containerColor = RemotkuColors.Accent,
             contentColor = Color.White,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
         )
