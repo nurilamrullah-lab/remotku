@@ -104,7 +104,7 @@ fun TvRemoteScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             IconRemoteButton(
                 Icons.Filled.PowerSettingsNew, "Power", { key(KeyEvent.KEYCODE_POWER) },
-                containerColor = RemotkuColors.Power.copy(alpha = 0.18f), contentColor = RemotkuColors.Power,
+                containerColor = RemotkuColors.PowerSolid, contentColor = Color.White,
                 haptic = HapticType.Heavy, showLabel = true,
             )
             IconRemoteButton(Icons.AutoMirrored.Filled.Input, "Input", { key(KeyEvent.KEYCODE_TV_INPUT) }, showLabel = true)

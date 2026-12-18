@@ -7,6 +7,8 @@ import com.remotku.app.data.ir.IrCatalogRepository
 import com.remotku.app.data.ir.IrTransmitter
 import com.remotku.app.data.ir.SavedRemoteStore
 import com.remotku.app.data.local.RemotkuDatabase
+import com.remotku.app.data.settings.SettingsStore
+import com.remotku.app.data.update.UpdateChecker
 import com.remotku.app.data.tv.TvRemoteRepository
 import com.remotku.app.data.tv.atv.CertificateManager
 import com.remotku.app.data.tv.discovery.DeviceDiscoveryRepository
@@ -34,6 +36,8 @@ class AppContainer(context: Context) {
     val irCatalog = IrCatalogRepository(context)
     val savedRemotes = SavedRemoteStore(context)
     val irTransmitter = IrTransmitter(context)
+    val settings = SettingsStore(context)
+    val updateChecker = UpdateChecker()
 }
 
 class RemotkuApplication : Application() {

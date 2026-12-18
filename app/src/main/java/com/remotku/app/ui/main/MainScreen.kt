@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
@@ -55,6 +56,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.remotku.app.AppContainer
+import com.remotku.app.BuildConfig
+import com.remotku.app.ui.settings.SettingsDialog
+import com.remotku.app.ui.settings.SettingsIntent
+import com.remotku.app.ui.settings.SettingsUiState
+import com.remotku.app.ui.settings.SettingsViewModel
+import com.remotku.app.ui.settings.UpdateAvailableDialog
 import com.remotku.app.core.haptics.HapticType
 import com.remotku.app.core.haptics.LocalHaptics
 import com.remotku.app.domain.tv.TvConnectionState
@@ -85,6 +92,12 @@ fun MainScreen(container: AppContainer) {
     )
     val tvState by tvViewModel.state.collectAsStateWithLifecycle()
     val irState by irViewModel.state.collectAsStateWithLifecycle()
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { SettingsViewModel(container.settings, container.updateChecker, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }
+        },
+    )
+    val settingsState by settingsViewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val haptics = LocalHaptics.current
 
@@ -95,7 +108,7 @@ fun MainScreen(container: AppContainer) {
             snackbar.showSnackbar(it)
         }
     }
-    RemotkuApp(irState, tvState, irViewModel::onIntent, tvViewModel::onIntent, snackbar)
+    RemotkuApp(irState, tvState, irViewModel::onIntent, tvViewModel::onIntent, snackbar, settingsState, settingsViewModel::onIntent)
 }
 
 /** Stateless app shell, also used by screenshot tests. */
@@ -107,11 +120,15 @@ fun RemotkuApp(
     onIr: (IrIntent) -> Unit,
     onTv: (TvIntent) -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    settings: SettingsUiState = SettingsUiState(),
+    onSettings: (SettingsIntent) -> Unit = {},
+    initiallyShowSettings: Boolean = false,
 ) {
     val route = irState.route
     val haptics = LocalHaptics.current
     var confirmDelete by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(initiallyShowSettings) }
     BackHandler(enabled = irState.routes.size > 1) { onIr(IrIntent.Back) }
 
     val (title, subtitle) = when (route) {
@@ -144,6 +161,11 @@ fun RemotkuApp(
                     }
                 },
                 actions = {
+                    if (route == Route.Home) {
+                        IconButton(onClick = { haptics.perform(HapticType.Tick); showSettings = true }) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan & tema")
+                        }
+                    }
                     if (route is Route.Remote) {
                         IconButton(onClick = { renaming = true }) { Icon(Icons.Outlined.Edit, contentDescription = "Ubah nama remote") }
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus remote") }
@@ -165,6 +187,10 @@ fun RemotkuApp(
     }
 
     val active = irState.active
+    if (showSettings) SettingsDialog(settings, onSettings, onDismiss = { showSettings = false })
+    settings.updatePrompt?.let { info ->
+        UpdateAvailableDialog(info, settings.versionName, onDismiss = { onSettings(SettingsIntent.DismissUpdate) })
+    }
     if (renaming && active != null) {
         RenameRemoteDialog(active.remote, onDismiss = { renaming = false }) { name ->
             renaming = false
@@ -234,7 +260,7 @@ private fun TvConnectionBar(connection: TvConnectionState) {
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 12.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White)
+            .background(RemotkuColors.Surface)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

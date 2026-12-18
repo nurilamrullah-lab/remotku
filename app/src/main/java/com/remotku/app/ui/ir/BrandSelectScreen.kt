@@ -162,7 +162,7 @@ private fun IndexedBrandList(catalog: IrCatalog, onPick: (IrBrand) -> Unit) {
         }
         active?.let { letter ->
             Box(
-                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(RemotkuColors.Primary),
+                Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(RemotkuColors.Accent),
                 contentAlignment = Alignment.Center,
             ) { Text(letter, color = Color.White, fontSize = if (letter.length > 1) 18.sp else 28.sp, fontWeight = FontWeight.SemiBold) }
         }

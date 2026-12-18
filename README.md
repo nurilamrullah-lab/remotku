@@ -1,6 +1,6 @@
 # Remotku
 
-Aplikasi Universal Remote Control Android (Kotlin, Jetpack Compose, Material 3, tema terang) dengan dukungan
+Aplikasi Universal Remote Control Android (Kotlin, Jetpack Compose, Material 3, tema terang & gelap) dengan dukungan
 remote Android TV via WiFi/LAN dan IR blaster, plus haptic feedback di setiap tombol.
 
 ## Fitur
@@ -42,6 +42,36 @@ remote Android TV via WiFi/LAN dan IR blaster, plus haptic feedback di setiap to
   Cosmos) memakai **set kode universal**: kode Power yang paling banyak dipakai lintas merek di kategori itu
   (ditandai *Universal* di wizard). Daftarnya ada di `LOCAL_BRANDS` pada skrip generator.
 
+### Tampilan
+- **Tema Terang / Gelap / Ikuti Sistem** — dipilih lewat ikon ⚙ (Pengaturan) di layar utama, tersimpan permanen.
+- **Warna per kategori**: tiap remote punya header (hero) bergradasi warna kategorinya, badge kategori solid,
+  tombol Power merah, tombol khas kategori (kecepatan, swing, mode, transport, …) berwarna kategori.
+- **Animasi kipas** (remote Kipas Angin): bilah berputar sesuai kecepatan (mati = diam, Pelan/Sedang/Kencang makin
+  cepat) dengan transisi halus. Karena IR satu arah, kecepatan diperkirakan dari tombol yang terakhir ditekan.
+- **Animasi AC**: unit AC dengan aliran udara beranimasi saat menyala, warna mengikuti mode (Cool biru, Heat oranye,
+  Fan hijau, Dry kuning, Auto ungu), suhu target tampil besar; saat mati animasi berhenti dan visual meredup.
+  AC hasil rekaman (non-stateful) memakai status perkiraan dari tombol yang ditekan.
+
+### Pembaruan otomatis
+- Saat aplikasi dibuka, Remotku mengambil `https://168.110.216.189.sslip.io/unduh/remotku-version.json`. Jika
+  `versionCode` di server lebih tinggi, muncul dialog **Pembaruan tersedia** (*Unduh pembaruan* membuka URL APK di
+  browser, *Nanti saja* menutupnya sampai aplikasi dibuka lagi). Kegagalan jaringan diabaikan tanpa pesan.
+- Menu Pengaturan menampilkan versi terpasang dan tombol **Cek pembaruan** manual.
+- Format manifest (contoh: [`server/remotku-version.json`](server/remotku-version.json)):
+  ```json
+  {"versionCode":2,"versionName":"1.1.0","url":"https://168.110.216.189.sslip.io/unduh/Remotku.apk","notes":"..."}
+  ```
+  Hanya URL `https://` yang ditawarkan.
+
+#### Deploy rilis baru ke server Oracle
+1. Naikkan `versionCode`/`versionName` di `app/build.gradle.kts`, lalu build APK yang ditandatangani dengan kunci
+   yang sama seperti APK yang sudah terpasang di HP pengguna (agar bisa dipasang menimpa versi lama).
+2. Unggah APK ke `/unduh/Remotku.apk` di server.
+3. Perbarui `server/remotku-version.json` (versionCode, versionName, notes) lalu unggah ke
+   `/unduh/remotku-version.json` — **setelah** APK selesai diunggah, supaya pengguna tidak mengunduh APK lama.
+4. Cek: `curl -s https://168.110.216.189.sslip.io/unduh/remotku-version.json` harus mengembalikan JSON baru, dan
+   URL APK harus bisa diunduh (HTTP 200).
+
 ## Arsitektur
 
 MVVM + intent (MVI-style) per layar, repository pattern, DI manual (`AppContainer`).
@@ -52,9 +82,11 @@ app/src/main/java/com/remotku/app/
 ├── data/
 │   ├── local/     Room (perangkat TV tersimpan)
 │   ├── tv/        discovery (NSD + subnet), atv (pairing + remote v2), adb, TvRemoteRepository
-│   └── ir/        encoder protokol, encoder AC, katalog per kategori, remote tersimpan, transmitter
+│   ├── ir/        encoder protokol, encoder AC, katalog per kategori, remote tersimpan, transmitter
+│   ├── settings/  preferensi tema
+│   └── update/    cek manifest versi di server
 ├── domain/        model TV & IR
-└── ui/            theme, komponen (RemoteButton, DPad, Trackpad), main, tv, ir
+└── ui/            theme (terang/gelap), komponen (RemoteButton, DPad, Trackpad), main, settings, tv, ir (+ animasi)
 ```
 
 ## Build
